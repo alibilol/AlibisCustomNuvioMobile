@@ -462,11 +462,61 @@ object AddonRepository {
         return if (active != null && active.profileIndex != 1 && active.usesPrimaryAddons) 1 else profileId
     }
 
+    /** Installed addons in display order, for settings backups. */
+    internal fun exportBackupEntries(): List<AddonBackupEntry> {
+        initialize()
+        return _uiState.value.addons
+            .distinctBy { it.manifestUrl }
+            .map { addon ->
+                AddonBackupEntry(
+                    url = addon.manifestUrl,
+                    name = addon.userSetName?.takeIf { it.isNotBlank() },
+                    enabled = addon.enabled,
+                )
+            }
+    }
+
+    /**
+     * Replaces the installed addons (list, order, names, enabled state) with a backup's and pushes
+     * them to the account. Returns false when this profile uses the primary profile's addons.
+     */
+    internal fun replaceFromBackup(entries: List<AddonBackupEntry>): Boolean {
+        initialize()
+        if (isUsingPrimaryAddonsFromSecondaryProfile()) return false
+        val existingByUrl = _uiState.value.addons.associateBy(ManagedAddon::manifestUrl)
+        val restored = entries
+            .map { it.copy(url = ensureManifestSuffix(it.url.trim())) }
+            .filter { it.url.isNotBlank() }
+            .distinctBy { it.url }
+        _uiState.value = AddonsUiState(
+            addons = restored.map { entry ->
+                existingByUrl[entry.url].toPendingAddon(
+                    manifestUrl = entry.url,
+                    userSetName = entry.name?.takeIf { it.isNotBlank() },
+                    enabled = entry.enabled,
+                )
+            },
+        )
+        persist()
+        pushToServer()
+        _uiState.value.addons
+            .filter { it.enabled && it.manifest == null }
+            .forEach { refreshAddon(it.manifestUrl) }
+        return true
+    }
+
     private fun isUsingPrimaryAddonsFromSecondaryProfile(): Boolean {
         val active = ProfileRepository.state.value.activeProfile
         return active != null && active.profileIndex != 1 && active.usesPrimaryAddons
     }
 }
+
+@Serializable
+internal data class AddonBackupEntry(
+    val url: String,
+    val name: String? = null,
+    val enabled: Boolean = true,
+)
 
 private fun ManagedAddon?.toPendingAddon(
     manifestUrl: String,

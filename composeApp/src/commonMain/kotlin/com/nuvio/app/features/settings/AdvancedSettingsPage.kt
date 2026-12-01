@@ -21,6 +21,7 @@ import com.nuvio.app.core.ui.DialogButtonStyle
 import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.backup.settingsBackupContent
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
@@ -140,6 +141,7 @@ internal fun LazyListScope.advancedSettingsContent(
             }
         }
     }
+    settingsBackupContent(isTablet = isTablet)
 }
 
 @Composable

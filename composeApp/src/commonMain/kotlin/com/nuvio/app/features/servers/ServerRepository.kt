@@ -348,6 +348,38 @@ object ServerRepository {
         return true
     }
 
+    /** The current profile's servers including their access tokens, for settings backups. */
+    internal fun exportBackupServers(): List<SyncedServer> =
+        syncSnapshot(ProfileRepository.activeProfileId)?.servers.orEmpty()
+
+    /**
+     * Adds or updates servers from a backup (servers only on this device are kept) and marks them
+     * for push to the account. Returns the number of servers restored.
+     */
+    internal fun importBackupServers(servers: List<SyncedServer>): Int {
+        ensureLoaded()
+        if (servers.isEmpty() || loadedProfileId != ProfileRepository.activeProfileId) return 0
+        val connections = _uiState.value.connections.toMutableList()
+        servers.forEach { server ->
+            val index = connections.indexOfFirst {
+                serverKey(it.providerId, it.remoteServerId, it.remoteUserId) == server.key
+            }
+            if (index >= 0) {
+                val local = connections[index]
+                writeCredential(local.credentialRef, server.token)
+                setFailure(local.id, null)
+                connections[index] = server.toConnection(local.id, local.credentialRef)
+            } else {
+                val credentialRef = newId("k")
+                writeCredential(credentialRef, server.token)
+                val id = server.id.takeUnless { id -> connections.any { it.id == id } } ?: newId("c")
+                connections += server.toConnection(id, credentialRef)
+            }
+        }
+        saveConnections(connections, invalidate = true)
+        return servers.size
+    }
+
     fun markPushed(snapshot: ServerSyncSnapshot) {
         if (loadedProfileId != snapshot.profileId) return
         syncState = ServerSyncState(

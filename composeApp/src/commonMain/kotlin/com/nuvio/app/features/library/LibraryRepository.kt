@@ -357,6 +357,39 @@ object LibraryRepository {
         return TrackingMembershipApplyResult()
     }
 
+    /** True when the library is kept by Nuvio itself rather than Trakt, Simkl or MDBList. */
+    internal fun isTrackedByNuvio(): Boolean {
+        ensureLoaded()
+        return effectiveLibrarySourceMode() == LibrarySourceMode.LOCAL
+    }
+
+    /** Saved titles in Nuvio's own library (media-server items excluded), for settings backups. */
+    internal fun exportBackupItems(): List<LibraryItem> {
+        ensureLoaded()
+        return localState.snapshot().items.filterNot { ServerItemRef.isServerId(it.id) }
+    }
+
+    /**
+     * Adds titles from a backup that are not already saved, keeping their original saved dates,
+     * and pushes them to the account. Existing titles are left untouched. Returns how many were added.
+     */
+    internal fun importBackupItems(items: List<LibraryItem>): Int {
+        ensureLoaded()
+        var snapshot: LibraryLocalSnapshot? = null
+        var added = 0
+        items.filterNot { ServerItemRef.isServerId(it.id) }.forEach { item ->
+            if (localState.contains(item.id, item.type)) return@forEach
+            snapshot = localState.upsert(item)
+            added++
+        }
+        snapshot?.let { latest ->
+            persist(latest)
+            publish()
+            pushToServer(latest)
+        }
+        return added
+    }
+
     fun save(item: LibraryItem) {
         ensureLoaded()
         val snapshot = localState.upsert(item.copy(savedAtEpochMs = LibraryClock.nowEpochMs()))
