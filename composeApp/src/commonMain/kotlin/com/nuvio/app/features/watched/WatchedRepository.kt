@@ -784,6 +784,45 @@ object WatchedRepository {
         emitAddonWatchedEvents(changedItems, AddonLibraryAction.WATCHED)
     }
 
+    /** True when watched history is kept by Nuvio sync rather than Trakt, Simkl or MDBList. */
+    internal fun isTrackedByNuvio(): Boolean {
+        ensureLoaded()
+        return activeSource == WatchProgressSource.NUVIO_SYNC
+    }
+
+    /** Nuvio's own watched marks, for settings backups. */
+    internal fun exportBackupItems(): List<WatchedItem> {
+        ensureLoaded()
+        return itemsStore.read { nuvioItems, _, _, _ -> nuvioItems.values.toList() }
+    }
+
+    /**
+     * Adds watched marks from a backup that are not already present, keeping their original
+     * dates, and pushes them to the account (not to external trackers). Returns how many were added.
+     */
+    internal fun importBackupItems(items: Collection<WatchedItem>): Int {
+        ensureLoaded()
+        if (activeSource != WatchProgressSource.NUVIO_SYNC) return 0
+        val added = itemsStore.update { nuvioItems, _, dirtyNuvioKeys, _ ->
+            items.mapNotNull { item ->
+                val key = watchedItemKey(item.type, item.id, item.season, item.episode)
+                if (nuvioItems.containsKey(key)) return@mapNotNull null
+                nuvioItems[key] = item
+                dirtyNuvioKeys += key
+                item
+            }
+        }
+        if (added.isEmpty()) return 0
+        publish()
+        persist()
+        pushMarksToServer(
+            items = added,
+            trackerHistorySync = WatchedTrackerHistorySync.Skip,
+            source = WatchProgressSource.NUVIO_SYNC,
+        )
+        return added.size
+    }
+
     internal fun markWatchedFromPlaybackCompletion(item: WatchedItem, syncRemote: Boolean = true) {
         markWatched(
             items = listOf(item),

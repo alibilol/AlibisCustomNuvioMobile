@@ -1201,6 +1201,52 @@ object WatchProgressRepository {
         }
     }
 
+    /** True when watch progress is kept by Nuvio sync rather than Trakt, Simkl or MDBList. */
+    internal fun isTrackedByNuvio(): Boolean {
+        ensureLoaded()
+        return activeSource == WatchProgressSource.NUVIO_SYNC
+    }
+
+    /** Nuvio's own watch progress (media-server items excluded), for settings backups. */
+    internal fun exportBackupEntries(): List<WatchProgressEntry> {
+        ensureLoaded()
+        return localEntriesSnapshot().filterNot { ServerItemRef.isServerId(it.parentMetaId) }
+    }
+
+    /**
+     * Merges progress from a backup (newer entries win) and pushes the changed entries to the
+     * account. Returns how many entries were added or updated.
+     */
+    internal fun importBackupEntries(entries: List<WatchProgressEntry>): Int {
+        ensureLoaded()
+        val changed = mutableListOf<WatchProgressEntry>()
+        entries.filterNot { ServerItemRef.isServerId(it.parentMetaId) }.forEach { candidate ->
+            val entry = localEntriesSnapshot().resolveIdentityForUpsert(candidate)
+            val existing = localEntry(entry.resolvedProgressKey())
+            if (existing != null && existing.lastUpdatedEpochMs >= entry.lastUpdatedEpochMs) return@forEach
+            upsertLocalEntry(entry)
+            changed += entry
+        }
+        if (changed.isEmpty()) return 0
+        publish()
+        persist()
+        val profileId = currentProfileId
+        val operationGeneration = profileGeneration
+        accountScopeSnapshot().launch {
+            runCatching {
+                syncAdapter.push(profileId = profileId, entries = changed)
+                recordSuccessfulPush(
+                    profileId = profileId,
+                    operationGeneration = operationGeneration,
+                    entries = changed,
+                )
+            }.onFailure { e ->
+                log.e(e) { "Failed to push imported watch progress" }
+            }
+        }
+        return changed.size
+    }
+
     fun clearProgress(videoId: String, parentMetaId: String? = null) {
         clearProgress(videoIds = listOf(videoId), parentMetaId = parentMetaId)
     }

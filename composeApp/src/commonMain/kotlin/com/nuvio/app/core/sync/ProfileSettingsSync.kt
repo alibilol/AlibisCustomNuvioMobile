@@ -372,6 +372,40 @@ object ProfileSettingsSync {
         EpisodeReleaseNotificationsRepository.ensureLoaded()
     }
 
+    /** The current profile's synced settings (without credentials), for settings backups. */
+    internal fun exportBackupSettings(): JsonObject =
+        json.encodeToJsonElement(MobileProfileSettingsBlob.serializer(), exportSettingsBlob()) as JsonObject
+
+    /**
+     * Applies settings from a backup to the current profile and pushes them to the account so other
+     * signed-in devices receive them. Credentials in the payload are ignored (they are restored
+     * separately); returns false when the payload cannot be decoded.
+     */
+    internal suspend fun importBackupSettings(payload: JsonObject): Boolean {
+        ensureRepositoriesLoaded()
+        val blob = runCatching {
+            json.decodeFromJsonElement(MobileProfileSettingsBlob.serializer(), payload)
+        }.getOrElse { error ->
+            log.e(error) { "importBackupSettings() — failed to decode settings" }
+            return false
+        }
+        syncMutex.withLock {
+            isApplyingRemoteBlob = true
+            try {
+                applyRemoteBlob(blob)
+                // The explicit push below covers this change; skip the observer's duplicate push.
+                skipNextPushSignature = currentObservedStateSignature()
+            } finally {
+                isApplyingRemoteBlob = false
+            }
+        }
+        val authState = AuthRepository.state.value
+        if (authState is AuthState.Authenticated && !authState.isAnonymous) {
+            pushCurrentProfileToRemote()
+        }
+        return true
+    }
+
     private fun buildSignature(blob: MobileProfileSettingsBlob): String =
         json.encodeToString(MobileProfileSettingsBlob.serializer(), blob)
 
