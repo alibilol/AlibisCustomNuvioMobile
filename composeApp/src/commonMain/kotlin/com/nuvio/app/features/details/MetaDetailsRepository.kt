@@ -26,11 +26,15 @@ import com.nuvio.app.features.trakt.TraktRelatedRepository
 import com.nuvio.app.features.trakt.MoreLikeThisSourcePreference
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.trakt.shouldUseTraktMoreLikeThis
+import com.nuvio.app.features.tvmaze.TvMazeReleaseDateService
+import com.nuvio.app.features.tvmaze.mergeTvMazeReleaseDates
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -273,6 +277,7 @@ object MetaDetailsRepository {
     private const val METADATA_PROVIDER_READY_TIMEOUT_MS = 10_000L
     private const val TMDB_ENRICH_TIMEOUT_MS = 5_000L
     private const val MDBLIST_ENRICH_TIMEOUT_MS = 5_000L
+    private const val TVMAZE_RELEASE_DATES_TIMEOUT_MS = 5_000L
 
     private suspend fun tryFetchMeta(
         manifest: AddonManifest,
@@ -293,24 +298,39 @@ object MetaDetailsRepository {
             val payload = fetchAddonResponseText(url)
             log.d { "Raw payload length=${payload.length}, first 500 chars: ${payload.take(500)}" }
             val result = MetaDetailsParser.parse(payload)
-            val tmdbEnriched = withTimeoutOrNull(TMDB_ENRICH_TIMEOUT_MS) {
-                TmdbMetadataService.enrichMeta(
-                    meta = result,
-                    fallbackItemId = id,
-                    settings = TmdbSettingsRepository.snapshot(),
-                )
-            } ?: result
-            val enriched = if (includeMdbList) {
-                MdbListSettingsRepository.ensureLoaded()
-                withTimeoutOrNull(MDBLIST_ENRICH_TIMEOUT_MS) {
-                    MdbListMetadataService.enrichMeta(
-                        meta = tmdbEnriched,
+            val enriched = coroutineScope {
+                // Runs alongside the other enrichment and only touches episode release dates.
+                val streamingReleaseDates = if (MetaScreenSettingsRepository.snapshot().useStreamingReleaseDates) {
+                    async {
+                        withTimeoutOrNull(TVMAZE_RELEASE_DATES_TIMEOUT_MS) {
+                            TvMazeReleaseDateService.fetchReleaseDates(meta = result, fallbackItemId = id)
+                        }
+                    }
+                } else {
+                    null
+                }
+                val tmdbEnriched = withTimeoutOrNull(TMDB_ENRICH_TIMEOUT_MS) {
+                    TmdbMetadataService.enrichMeta(
+                        meta = result,
                         fallbackItemId = id,
-                        settings = MdbListSettingsRepository.snapshot(),
+                        settings = TmdbSettingsRepository.snapshot(),
                     )
-                } ?: tmdbEnriched
-            } else {
-                tmdbEnriched
+                } ?: result
+                val mdbListEnriched = if (includeMdbList) {
+                    MdbListSettingsRepository.ensureLoaded()
+                    withTimeoutOrNull(MDBLIST_ENRICH_TIMEOUT_MS) {
+                        MdbListMetadataService.enrichMeta(
+                            meta = tmdbEnriched,
+                            fallbackItemId = id,
+                            settings = MdbListSettingsRepository.snapshot(),
+                        )
+                    } ?: tmdbEnriched
+                } else {
+                    tmdbEnriched
+                }
+                streamingReleaseDates?.await()
+                    ?.let { airstamps -> mergeTvMazeReleaseDates(mdbListEnriched, airstamps) }
+                    ?: mdbListEnriched
             }
             log.d { "Parsed meta: type=${enriched.type}, name=${enriched.name}, videos=${enriched.videos.size}" }
             if (enriched.videos.isNotEmpty()) {

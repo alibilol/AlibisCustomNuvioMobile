@@ -91,6 +91,8 @@ import nuvio.composeapp.generated.resources.settings_meta_episodes
 import nuvio.composeapp.generated.resources.settings_meta_episodes_description
 import nuvio.composeapp.generated.resources.settings_meta_blur_unwatched_episodes
 import nuvio.composeapp.generated.resources.settings_meta_blur_unwatched_episodes_description
+import nuvio.composeapp.generated.resources.settings_meta_streaming_release_dates
+import nuvio.composeapp.generated.resources.settings_meta_streaming_release_dates_description
 import nuvio.composeapp.generated.resources.settings_meta_background_mode
 import nuvio.composeapp.generated.resources.settings_meta_background_mode_cinematic
 import nuvio.composeapp.generated.resources.settings_meta_background_mode_cinematic_description
@@ -206,6 +208,14 @@ internal fun LazyListScope.metaScreenSettingsContent(
                     checked = uiState.blurUnwatchedEpisodes,
                     isTablet = isTablet,
                     onCheckedChange = { MetaScreenSettingsRepository.setBlurUnwatchedEpisodes(it) },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_meta_streaming_release_dates),
+                    description = stringResource(Res.string.settings_meta_streaming_release_dates_description),
+                    checked = uiState.useStreamingReleaseDates,
+                    isTablet = isTablet,
+                    onCheckedChange = { MetaScreenSettingsRepository.setUseStreamingReleaseDates(it) },
                 )
             }
         }
