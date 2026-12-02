@@ -1,0 +1,89 @@
+name: Android Test Build
+
+# Personal, on-demand Android test build (debug APK, installs as "Nuvio Debug" next to the real app).
+# Start it from the Actions tab (Run workflow) and choose the branch. The APK is published as a
+# pre-release on the repository's Releases page ("Test build: <branch>"), replaced by each new build.
+# Not for upstream.
+#
+# Optional repository secrets:
+#   ANDROID_DEBUG_KEYSTORE_BASE64  base64 of the debug keystore used to sign earlier test builds, so
+#                                  new builds install over them. Without it each build gets a fresh
+#                                  key and the previous "Nuvio Debug" must be uninstalled first.
+#   LOCAL_PROPERTIES_BASE64        base64 of a local.properties with account settings
+#                                  (NUVIO_SUPABASE_URL, NUVIO_SUPABASE_ANON_KEY). Without it the app
+#                                  builds and runs but cannot sign in.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Configure signing and account settings
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [[ -n "${DEBUG_KEYSTORE_BASE64}" ]]; then
+            printf '%s' "${DEBUG_KEYSTORE_BASE64}" | base64 --decode > "$HOME/.android/debug.keystore"
+            echo "Signing with the stored test key."
+          else
+            echo "No ANDROID_DEBUG_KEYSTORE_BASE64 secret: signing with a fresh key."
+          fi
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+            sed -i -E '/^[[:space:]]*sdk\.dir[[:space:]]*=/d' local.properties
+          else
+            : > local.properties
+          fi
+
+      - name: Build APK
+        run: ./gradlew :androidApp:assembleFullDebug --stacktrace
+
+      - name: Collect APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk dist/NuvioMobile-test.apk
+          ls -la dist
+
+      - name: Replace the branch's test-build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="test-build-${BRANCH//\//-}"
+          gh release delete "$tag" --cleanup-tag --yes 2>/dev/null || true
+          notes=$(printf '%s\n' \
+            "Debug test build of \`$BRANCH\` at ${GITHUB_SHA:0:7}." \
+            "" \
+            "Installs as **Nuvio Debug**, separate from the real Nuvio app. If Android refuses to install it" \
+            "over an older Nuvio Debug (\"package conflicts\"), uninstall Nuvio Debug first.")
+          gh release create "$tag" dist/* \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Test build: $BRANCH" \
+            --notes "$notes"
+    permissions:
+      contents: write
