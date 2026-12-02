@@ -1,0 +1,101 @@
+name: Personal Release (Alibi's Nuvio)
+
+# Builds "Alibi's Nuvio" for everyday personal use: an optimized release APK with its own app ID
+# (com.alibisnuvio.app) so it installs alongside the official Nuvio, signed with your permanent key,
+# with the in-app updater turned off. Start it from the Actions tab (Run workflow) and choose the
+# branch. Each run adds a release to the Releases page. Not for upstream.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   PERSONAL_KEYSTORE_BASE64    your signing key file, base64-encoded
+#   PERSONAL_KEYSTORE_PASSWORD  its password
+# Optional:
+#   LOCAL_PROPERTIES_BASE64     account settings; without them the app works but cannot sign in
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Alibi's Nuvio APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Configure signing and account settings
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PERSONAL_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PERSONAL_KEYSTORE_PASSWORD }}
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${KEYSTORE_BASE64}" || -z "${KEYSTORE_PASSWORD}" ]]; then
+            echo "::error::Add the PERSONAL_KEYSTORE_BASE64 and PERSONAL_KEYSTORE_PASSWORD repository secrets first."
+            exit 1
+          fi
+          keystore="${RUNNER_TEMP}/alibis-nuvio-release.jks"
+          printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${keystore}"
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+            sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_[A-Z_]+)[[:space:]]*=/d' local.properties
+          else
+            : > local.properties
+          fi
+          {
+            echo ""
+            echo "NUVIO_RELEASE_STORE_FILE=${keystore}"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=${KEYSTORE_PASSWORD}"
+            echo "NUVIO_RELEASE_KEY_ALIAS=alibisnuvio"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=${KEYSTORE_PASSWORD}"
+          } >> local.properties
+
+      - name: Build release APK
+        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.personalBuild=true --stacktrace
+
+      - name: Collect APK
+        id: collect
+        run: |
+          set -euo pipefail
+          version="$(grep -E '^MARKETING_VERSION' iosApp/Configuration/Version.xcconfig 2>/dev/null | head -n 1 | sed -E 's/.*=[[:space:]]*//' || true)"
+          version="${version:-unknown}"
+          mkdir -p dist
+          out=androidApp/build/outputs/apk/full/release
+          cp "$out/androidApp-full-arm64-v8a-release.apk" "dist/AlibisNuvio-${version}-arm64-v8a.apk"
+          cp "$out/androidApp-full-armeabi-v7a-release.apk" "dist/AlibisNuvio-${version}-armeabi-v7a.apk"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          ls -la dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ steps.collect.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="alibis-nuvio-v${VERSION}-${GITHUB_RUN_NUMBER}"
+          notes=$(printf '%s\n' \
+            "Alibi's Nuvio ${VERSION}, built from \`$BRANCH\` at ${GITHUB_SHA:0:7}." \
+            "" \
+            "- **arm64-v8a**: almost every phone from the last several years (use this if unsure)." \
+            "- **armeabi-v7a**: older 32-bit phones." \
+            "" \
+            "Installs as **Alibi's Nuvio** alongside the official Nuvio app and updates over earlier Alibi's Nuvio builds.")
+          gh release create "$tag" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Alibi's Nuvio ${VERSION} (build ${GITHUB_RUN_NUMBER}, ${BRANCH})" \
+            --notes "$notes"

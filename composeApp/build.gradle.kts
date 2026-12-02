@@ -33,6 +33,10 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
     @get:Input
     abstract val appVersionCode: Property<Int>
 
+    /** Personal (non-NuvioMedia) release: separate app identity, no in-app updater. */
+    @get:Input
+    abstract val personalBuild: Property<Boolean>
+
     @get:Input
     abstract val supabaseUrl: Property<String>
 
@@ -191,6 +195,7 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |object AppVersionConfig {
                 |    const val VERSION_NAME = "${appVersionName.get()}"
                 |    const val VERSION_CODE = ${appVersionCode.get()}
+                |    const val PERSONAL_BUILD = ${personalBuild.get()}
                 |}
                 """.trimMargin()
             )
@@ -325,6 +330,7 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
     localPropertiesFile.set(rootProject.layout.projectDirectory.file("local.properties"))
     appVersionName.set(releaseAppVersionName)
     appVersionCode.set(releaseAppVersionCode)
+    personalBuild.set(providers.gradleProperty("nuvio.personalBuild").map { it.toBoolean() }.orElse(false))
     supabaseUrl.set(runtimeConfigValue("NUVIO_SUPABASE_URL"))
     supabaseAnonKey.set(runtimeConfigValue("NUVIO_SUPABASE_ANON_KEY"))
     supabaseFallbackUrl.set(runtimeConfigValue("NUVIO_SUPABASE_FALLBACK_URL"))
