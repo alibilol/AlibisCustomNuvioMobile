@@ -166,7 +166,20 @@ android {
     }
 }
 
+// Personal (non-NuvioMedia) release builds: -Pnuvio.personalBuild=true gives release builds their own
+// app ID and name so they install alongside the official app (the in-app updater is also turned off,
+// see AppFeaturePolicy).
+val personalBuild = providers.gradleProperty("nuvio.personalBuild").map { it.toBoolean() }.orElse(false).get()
+if (personalBuild) {
+    android.sourceSets.getByName("release").res.directories.add("src/personal/res")
+}
+
 androidComponents {
+    if (personalBuild) {
+        onVariants(selector().withBuildType("release")) { variant ->
+            variant.applicationId.set("com.alibisnuvio.app")
+        }
+    }
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.applicationId.set("com.nuviodebug.com")
     }
