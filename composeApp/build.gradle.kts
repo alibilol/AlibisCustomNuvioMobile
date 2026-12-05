@@ -46,6 +46,17 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
     @get:Input
     abstract val supabaseFallbackUrl: Property<String>
 
+    /** Personal builds: the one server the app is locked to (blank = not locked). */
+    @get:Input
+    abstract val lockedServerUrl: Property<String>
+
+    @get:Input
+    abstract val lockedServerKey: Property<String>
+
+    /** Personal builds: the locked server's home-network address, for the home shortcut. */
+    @get:Input
+    abstract val homeServerAddress: Property<String>
+
     @get:Input
     abstract val sentryDsn: Property<String>
 
@@ -71,6 +82,9 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |    const val URL = "${supabaseUrl.get()}"
                 |    const val ANON_KEY = "${supabaseAnonKey.get()}"
                 |    const val FALLBACK_URL = "${supabaseFallbackUrl.get()}"
+                |    const val LOCKED_SERVER_URL = "${lockedServerUrl.get()}"
+                |    const val LOCKED_SERVER_KEY = "${lockedServerKey.get()}"
+                |    const val HOME_SERVER_ADDRESS = "${homeServerAddress.get()}"
                 |}
                 """.trimMargin()
             )
@@ -334,6 +348,9 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
     supabaseUrl.set(runtimeConfigValue("NUVIO_SUPABASE_URL"))
     supabaseAnonKey.set(runtimeConfigValue("NUVIO_SUPABASE_ANON_KEY"))
     supabaseFallbackUrl.set(runtimeConfigValue("NUVIO_SUPABASE_FALLBACK_URL"))
+    lockedServerUrl.set(runtimeConfigValue("NUVIO_LOCKED_SERVER_URL"))
+    lockedServerKey.set(runtimeConfigValue("NUVIO_LOCKED_SERVER_KEY"))
+    homeServerAddress.set(runtimeConfigValue("NUVIO_HOME_SERVER_ADDRESS"))
     sentryDsn.set(runtimeConfigValue("SENTRY_DSN"))
     tmdbApiKey.set(runtimeConfigValue("TMDB_API_KEY"))
     sentryEnvironment.set(

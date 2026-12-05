@@ -206,6 +206,8 @@ fun AuthScreen(
     var passwordFieldBounds by remember { mutableStateOf<Rect?>(null) }
     var showServerSheet by rememberSaveable { mutableStateOf(false) }
     var showOfficialServerDialog by rememberSaveable { mutableStateOf(false) }
+    // Builds locked to one server have no server menu.
+    val serverMenuEnabled = AppFeaturePolicy.customServerConnectionsEnabled && !ServerConfigurationRepository.isLocked
 
     fun submitAuth() {
         if (email.isBlank() || password.length < 6 || isLoading) return
@@ -354,7 +356,7 @@ fun AuthScreen(
             }
         }
 
-        if (AppFeaturePolicy.customServerConnectionsEnabled) {
+        if (serverMenuEnabled) {
             ServerConnectionMenu(
                 activeServer = serverConnectionState.activeServer,
                 onUseOfficial = {
@@ -373,7 +375,7 @@ fun AuthScreen(
     }
 
     if (
-        AppFeaturePolicy.customServerConnectionsEnabled &&
+        serverMenuEnabled &&
         showServerSheet &&
         serverConnectionState.discoveredServer == null
     ) {
@@ -388,7 +390,7 @@ fun AuthScreen(
     }
 
     serverConnectionState.discoveredServer?.let { server ->
-        if (AppFeaturePolicy.customServerConnectionsEnabled) {
+        if (serverMenuEnabled) {
             ServerTrustDialog(
                 server = server,
                 isSwitching = serverConnectionState.isSwitching,
@@ -402,7 +404,7 @@ fun AuthScreen(
         }
     }
 
-    if (AppFeaturePolicy.customServerConnectionsEnabled && showOfficialServerDialog) {
+    if (serverMenuEnabled && showOfficialServerDialog) {
         OfficialServerDialog(
             isSwitching = serverConnectionState.isSwitching,
             switchFailure = serverConnectionState.switchFailure,

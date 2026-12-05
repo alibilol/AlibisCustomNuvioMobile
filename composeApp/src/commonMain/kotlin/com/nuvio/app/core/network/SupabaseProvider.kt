@@ -41,6 +41,8 @@ object SupabaseProvider {
             supabaseUrl = configuration.backendUrl,
             supabaseKey = configuration.publishableKey,
         ) {
+            // Home shortcut (see HomeServerRoute.kt); null keeps the default engine.
+            createBackendHttpEngine()?.let { httpEngine = it }
             httpConfig {
                 install(BackendRateLimitPlugin) {
                     coordinator = rateLimitCoordinator
