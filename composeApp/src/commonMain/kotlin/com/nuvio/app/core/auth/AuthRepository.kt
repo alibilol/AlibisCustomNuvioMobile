@@ -1,7 +1,9 @@
 package com.nuvio.app.core.auth
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.core.network.loginEmailFor
 import com.nuvio.app.core.storage.LocalAccountDataCleaner
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.exception.AuthRestException
@@ -128,7 +130,7 @@ object AuthRepository {
     suspend fun signUpWithEmail(email: String, password: String): Result<Unit> = runCatching {
         _error.value = null
         SupabaseProvider.client.auth.signUpWith(Email) {
-            this.email = email
+            this.email = ServerConfigurationRepository.active.value.loginEmailFor(email)
             this.password = password
         }
         Unit
@@ -141,7 +143,7 @@ object AuthRepository {
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = runCatching {
         _error.value = null
         SupabaseProvider.client.auth.signInWith(Email) {
-            this.email = email
+            this.email = ServerConfigurationRepository.active.value.loginEmailFor(email)
             this.password = password
         }
     }.onFailure { e ->

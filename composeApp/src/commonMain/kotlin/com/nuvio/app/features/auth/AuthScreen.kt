@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -87,6 +88,8 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.DeviceLinkAuthRepository
 import com.nuvio.app.core.auth.DeviceLinkAuthState
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.core.network.ServerConfigurationRepository
+import com.nuvio.app.core.network.acceptsUsernames
 import com.nuvio.app.features.settings.AppBrandWordmark
 import kotlin.math.abs
 import kotlin.math.cos
@@ -109,6 +112,7 @@ import nuvio.composeapp.generated.resources.compose_auth_store_locally
 import nuvio.composeapp.generated.resources.compose_auth_tagline
 import nuvio.composeapp.generated.resources.compose_auth_terms_link
 import nuvio.composeapp.generated.resources.compose_auth_terms_prefix
+import nuvio.composeapp.generated.resources.compose_auth_username
 import nuvio.composeapp.generated.resources.compose_auth_welcome_back
 import org.jetbrains.compose.resources.stringResource
 
@@ -714,21 +718,24 @@ private fun AuthForm(
     onPasswordBoundsChange: (Rect) -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val usernameLogin = ServerConfigurationRepository.active.value.acceptsUsernames
     Column(
         modifier = Modifier.fillMaxWidth(),
     ) {
         AuthTextField(
             value = email,
             onValueChange = onEmailChange,
-            placeholder = stringResource(Res.string.compose_auth_email),
-            icon = Icons.Rounded.Email,
+            placeholder = stringResource(
+                if (usernameLogin) Res.string.compose_auth_username else Res.string.compose_auth_email,
+            ),
+            icon = if (usernameLogin) Icons.Rounded.Person else Icons.Rounded.Email,
             metrics = metrics,
             scale = scale,
             modifier = Modifier.onGloballyPositioned { coordinates ->
                 onEmailBoundsChange(coordinates.boundsInRoot())
             },
             keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
+                keyboardType = if (usernameLogin) KeyboardType.Text else KeyboardType.Email,
                 imeAction = ImeAction.Next,
             ),
         )

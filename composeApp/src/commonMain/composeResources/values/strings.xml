@@ -353,6 +353,7 @@
     <string name="compose_auth_create_account">Create Account</string>
     <string name="compose_auth_dont_have_account">Don't have an account? </string>
     <string name="compose_auth_email">Email</string>
+    <string name="compose_auth_username">Username</string>
     <string name="compose_auth_link_cancel">Cancel</string>
     <string name="compose_auth_link_code_expired">This code expired.</string>
     <string name="compose_auth_link_creating_code">Creating code…</string>

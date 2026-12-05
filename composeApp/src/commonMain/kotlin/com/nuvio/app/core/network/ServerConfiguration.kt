@@ -61,6 +61,18 @@ internal fun officialConfiguration() = ServerConfiguration(
     fallbackBackendUrl = SupabaseConfig.FALLBACK_URL.trim().trimEnd('/').takeIf { it.isNotBlank() },
 )
 
+/** Custom servers accept a plain username: "alibi" signs in as "alibi@<server host>". */
+val ServerConfiguration.acceptsUsernames: Boolean
+    get() = isCustom
+
+fun ServerConfiguration.loginEmailFor(input: String): String {
+    val login = input.trim()
+    if (!acceptsUsernames || login.isEmpty() || '@' in login) return login
+    val host = runCatching { io.ktor.http.Url(backendUrl).host.lowercase() }.getOrNull()
+        ?.takeIf { it.isNotBlank() } ?: return login
+    return "${login.lowercase()}@$host"
+}
+
 internal fun isPublicServerHost(url: String): Boolean {
     val host = runCatching { io.ktor.http.Url(url).host.lowercase() }.getOrNull() ?: return true
     if (host == "localhost" || host.endsWith(".local") || host == "::1") return false
