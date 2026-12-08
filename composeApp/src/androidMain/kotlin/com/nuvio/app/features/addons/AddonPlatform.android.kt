@@ -1,5 +1,6 @@
 package com.nuvio.app.features.addons
 
+import com.nuvio.app.core.network.HomeServerDns
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
@@ -104,7 +105,8 @@ internal object AddonHttpClientProvider {
 
 private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
     OkHttpClient.Builder()
-        .dns(IPv4FirstDns())
+        // Addons on MintyMac (e.g. AIOStreams) are reached directly at home: see HomeServerDns.
+        .dns(HomeServerDns(IPv4FirstDns()))
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

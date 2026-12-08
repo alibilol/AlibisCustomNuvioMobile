@@ -1,5 +1,7 @@
 package com.nuvio.app
 
+import okhttp3.Dns
+import com.nuvio.app.core.network.HomeServerDns
 import android.app.Application
 import android.os.Build
 import coil3.ImageLoader
@@ -41,6 +43,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                         httpClient = {
                             HttpClient(OkHttp) {
                                 engine {
+                                    // Images served from MintyMac are fetched directly at home: see HomeServerDns.
+                                    config { dns(HomeServerDns(Dns.SYSTEM)) }
                                     addInterceptor(NetworkErrorInterceptor())
                                 }
                             }
