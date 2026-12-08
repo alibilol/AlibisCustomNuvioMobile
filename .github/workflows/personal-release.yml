@@ -109,7 +109,9 @@ jobs:
             "- **armeabi-v7a**: older 32-bit phones." \
             "" \
             "Installs as **Alibi's Nuvio** alongside the official Nuvio app and updates over earlier Alibi's Nuvio builds.")
-          gh release create "$tag" dist/* \
+          gh release create "$tag" \
+            "dist/AlibisNuvio-arm64-v8a.apk#AlibisNuvio-arm64-v8a.apk - almost every phone from the last several years (use this if unsure)" \
+            "dist/AlibisNuvio-armeabi-v7a.apk#AlibisNuvio-armeabi-v7a.apk - older 32-bit phones" \
             --target "$GITHUB_SHA" \
             --title "Alibi's Nuvio ${VERSION} (build ${GITHUB_RUN_NUMBER}, ${BRANCH})" \
             --notes "$notes"
