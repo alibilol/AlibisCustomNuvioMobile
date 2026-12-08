@@ -22,4 +22,9 @@ Under **Assets** below:
 - Want your own copy of all that? **Settings → Advanced → Backup & restore** saves it to a file.
 - iPhones are not supported.
 
-Always-latest download link: https://github.com/alibilol/AlibisCustomNuvioMobile/releases/latest/download/AlibisNuvio-arm64-v8a.apk
+## Download links
+
+These links always download the newest version, so you can bookmark or share them:
+
+- Most phones: https://github.com/alibilol/AlibisCustomNuvioMobile/releases/latest/download/AlibisNuvio-arm64-v8a.apk
+- Older 32-bit phones: https://github.com/alibilol/AlibisCustomNuvioMobile/releases/latest/download/AlibisNuvio-armeabi-v7a.apk
